@@ -1,0 +1,39 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: labweb-backend
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - MONGO_URI=${MONGO_URI:-mongodb://admin:secretpassword123@mongodb:27017/produtos_db?authSource=admin}
+      - NODE_ENV=production
+    networks:
+      - labweb-network
+      - mongodb-stakcs_default
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: labweb-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - labweb-network
+
+volumes:
+  labweb_data:
+
+networks:
+  labweb-network:
+    name: labweb_network
+    driver: bridge
+  mongodb-stakcs_default:
+    external: true
