@@ -1,92 +1,97 @@
 const Product = require('../models/Product');
 
-exports.listarProdutos = async (req, res) => {
+exports.listar = async (req, res) => {
   try {
     const { busca, categoria } = req.query;
-    const filtro = {};
+    const query = {};
 
     if (categoria && categoria !== 'Todas') {
-      filtro.categoria = categoria;
+      query.categoria = categoria;
     }
 
     if (busca) {
-      filtro.$or = [
-        { nome: { $regex: busca, $options: 'i' } },
-        { descricao: { $regex: busca, $options: 'i' } }
+      query.$or = [
+        { nome: new RegExp(busca, 'i') },
+        { descricao: new RegExp(busca, 'i') }
       ];
     }
 
-    const produtos = await Product.find(filtro).sort({ createdAt: -1 });
+    const produtos = await Product.find(query).sort({ createdAt: -1 });
     res.json(produtos);
   } catch (error) {
-    res.status(500).json({ mensagem: 'Erro ao listar produtos' });
+    res.status(500).json({ error: error.message });
   }
 };
 
-exports.obterProdutoPorId = async (req, res) => {
+exports.obterPorId = async (req, res) => {
   try {
     const produto = await Product.findById(req.params.id);
-    if (!produto) return res.status(404).json({ mensagem: 'Produto nao encontrado' });
+    if (!produto) return res.status(404).json({ error: 'Produto nao encontrado' });
     res.json(produto);
   } catch (error) {
-    res.status(500).json({ mensagem: 'Erro ao obter produto' });
+    res.status(500).json({ error: error.message });
   }
 };
 
-exports.criarProduto = async (req, res) => {
+exports.criar = async (req, res) => {
   try {
-    const { nome, descricao, preco, categoria, estoque } = req.body;
+    const { nome, categoria, preco, estoque, descricao } = req.body;
+    if (!nome || !categoria || preco === undefined) {
+      return res.status(400).json({ error: 'Preencha os campos obrigatorios' });
+    }
+
     const produto = new Product({
       nome,
-      descricao: descricao || '',
-      preco: Number(preco),
       categoria,
-      estoque: Number(estoque) || 0
+      preco: Number(preco),
+      estoque: Number(estoque) || 0,
+      descricao: descricao || ''
     });
+
     await produto.save();
     res.status(201).json(produto);
   } catch (error) {
-    res.status(400).json({ mensagem: 'Erro ao criar produto' });
+    res.status(400).json({ error: error.message });
   }
 };
 
-exports.atualizarProduto = async (req, res) => {
+exports.atualizar = async (req, res) => {
   try {
-    const { nome, descricao, preco, categoria, estoque } = req.body;
+    const { nome, categoria, preco, estoque, descricao } = req.body;
     const produto = await Product.findByIdAndUpdate(
       req.params.id,
       {
         nome,
-        descricao,
-        preco: Number(preco),
         categoria,
-        estoque: Number(estoque)
+        preco: Number(preco),
+        estoque: Number(estoque) || 0,
+        descricao: descricao || ''
       },
       { new: true }
     );
-    if (!produto) return res.status(404).json({ mensagem: 'Produto nao encontrado' });
+
+    if (!produto) return res.status(404).json({ error: 'Produto nao encontrado' });
     res.json(produto);
   } catch (error) {
-    res.status(400).json({ mensagem: 'Erro ao atualizar produto' });
+    res.status(400).json({ error: error.message });
   }
 };
 
-exports.excluirProduto = async (req, res) => {
+exports.excluir = async (req, res) => {
   try {
     const produto = await Product.findByIdAndDelete(req.params.id);
-    if (!produto) return res.status(404).json({ mensagem: 'Produto nao encontrado' });
-    res.json({ mensagem: 'Produto excluido com sucesso' });
+    if (!produto) return res.status(404).json({ error: 'Produto nao encontrado' });
+    res.json({ message: 'Produto removido com sucesso' });
   } catch (error) {
-    res.status(500).json({ mensagem: 'Erro ao excluir produto' });
+    res.status(500).json({ error: error.message });
   }
 };
 
-exports.obterEstatisticas = async (req, res) => {
+exports.categorias = async (req, res) => {
   try {
-    const totalProdutos = await Product.countDocuments();
     const categorias = await Product.distinct('categoria');
-    res.json({ totalProdutos, categorias });
+    res.json(categorias);
   } catch (error) {
-    res.status(500).json({ mensagem: 'Erro ao obter estatisticas' });
+    res.status(500).json({ error: error.message });
   }
 };

@@ -1,12 +1,12 @@
 const express = require('express');
 const router = express.Router();
-const productController = require('../controllers/productController');
+const controller = require('../controllers/productController');
 
-router.get('/estatisticas', productController.obterEstatisticas);
-router.get('/', productController.listarProdutos);
-router.get('/:id', productController.obterProdutoPorId);
-router.post('/', productController.criarProduto);
-router.put('/:id', productController.atualizarProduto);
-router.delete('/:id', productController.excluirProduto);
+router.get('/categorias', controller.categorias);
+router.get('/', controller.listar);
+router.get('/:id', controller.obterPorId);
+router.post('/', controller.criar);
+router.put('/:id', controller.atualizar);
+router.delete('/:id', controller.excluir);
 
 module.exports = router;

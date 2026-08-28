@@ -1,328 +1,132 @@
-const API_URL = '/api';
+const API = '/api/produtos';
 
-let produtosState = [];
-let produtoParaExcluir = null;
-let debounceTimeout = null;
+let produtos = [];
 
-const tabelaProdutosCorpo = document.getElementById('tabelaProdutosCorpo');
-const loadingState = document.getElementById('loadingState');
-const emptyState = document.getElementById('emptyState');
-const inputBusca = document.getElementById('inputBusca');
-const filtroCategoria = document.getElementById('filtroCategoria');
-const btnAtualizarLista = document.getElementById('btnAtualizarLista');
-
-const modalProduto = document.getElementById('modalProduto');
-const formProduto = document.getElementById('formProduto');
+const listaProdutos = document.getElementById('listaProdutos');
+const modalForm = document.getElementById('modalForm');
 const modalTitulo = document.getElementById('modalTitulo');
-const btnNovoProduto = document.getElementById('btnNovoProduto');
+const formProduto = document.getElementById('formProduto');
+const btnNovo = document.getElementById('btnNovo');
 const btnFecharModal = document.getElementById('btnFecharModal');
 const btnCancelarModal = document.getElementById('btnCancelarModal');
-const btnSalvarProduto = document.getElementById('btnSalvarProduto');
-const btnSalvarTexto = document.getElementById('btnSalvarTexto');
 
-const modalExcluir = document.getElementById('modalExcluir');
-const nomeProdutoExcluir = document.getElementById('nomeProdutoExcluir');
-const btnCancelarExclusao = document.getElementById('btnCancelarExclusao');
-const btnConfirmarExclusao = document.getElementById('btnConfirmarExclusao');
-
-const statTotalProdutos = document.getElementById('statTotalProdutos');
-const statTotalCategorias = document.getElementById('statTotalCategorias');
-const statusBadge = document.getElementById('statusBadge');
-const statusText = document.getElementById('statusText');
-
-const produtoIdInput = document.getElementById('produtoId');
-const inputNome = document.getElementById('inputNome');
-const inputCategoria = document.getElementById('inputCategoria');
-const inputPreco = document.getElementById('inputPreco');
-const inputEstoque = document.getElementById('inputEstoque');
-const inputDescricao = document.getElementById('inputDescricao');
+const prodId = document.getElementById('prodId');
+const prodNome = document.getElementById('prodNome');
+const prodCategoria = document.getElementById('prodCategoria');
+const prodPreco = document.getElementById('prodPreco');
+const prodEstoque = document.getElementById('prodEstoque');
+const prodDescricao = document.getElementById('prodDescricao');
 
 document.addEventListener('DOMContentLoaded', () => {
-  inicializarIcones();
   carregarProdutos();
-  carregarEstatisticas();
-  verificarSaudeBackend();
-  configurarEventos();
+
+  btnNovo.addEventListener('click', abrirModalNovo);
+  btnFecharModal.addEventListener('click', fecharModal);
+  btnCancelarModal.addEventListener('click', fecharModal);
+  formProduto.addEventListener('submit', salvarProduto);
 });
 
-function inicializarIcones() {
-  if (window.lucide) {
-    window.lucide.createIcons();
-  }
-}
-
-function configurarEventos() {
-  inputBusca.addEventListener('input', () => {
-    clearTimeout(debounceTimeout);
-    debounceTimeout = setTimeout(carregarProdutos, 300);
-  });
-
-  filtroCategoria.addEventListener('change', carregarProdutos);
-
-  btnAtualizarLista.addEventListener('click', () => {
-    carregarProdutos();
-    carregarEstatisticas();
-    mostrarToast('Lista atualizada', 'info');
-  });
-
-  btnNovoProduto.addEventListener('click', abrirModalCriacao);
-  btnFecharModal.addEventListener('click', fecharModalProduto);
-  btnCancelarModal.addEventListener('click', fecharModalProduto);
-  formProduto.addEventListener('submit', salvarProduto);
-
-  btnCancelarExclusao.addEventListener('click', fecharModalExcluir);
-  btnConfirmarExclusao.addEventListener('click', confirmarExclusao);
-
-  window.addEventListener('click', (e) => {
-    if (e.target === modalProduto) fecharModalProduto();
-    if (e.target === modalExcluir) fecharModalExcluir();
-  });
-}
-
-async function verificarSaudeBackend() {
-  try {
-    const res = await fetch(`${API_URL}/health`);
-    const data = await res.json();
-    if (data.conectado) {
-      statusBadge.className = 'hidden sm:flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200';
-      statusText.textContent = 'MongoDB Conectado';
-    } else {
-      statusBadge.className = 'hidden sm:flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200';
-      statusText.textContent = 'Aguardando Banco';
-    }
-  } catch (error) {
-    statusBadge.className = 'hidden sm:flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-red-50 text-red-700 border border-red-200';
-    statusText.textContent = 'Offline';
-  }
-}
-
-async function carregarEstatisticas() {
-  try {
-    const res = await fetch(`${API_URL}/produtos/estatisticas`);
-    const stats = await res.json();
-    statTotalProdutos.textContent = stats.totalProdutos || 0;
-    statTotalCategorias.textContent = stats.categorias ? stats.categorias.length : 0;
-    atualizarDropdownCategorias(stats.categorias || []);
-  } catch (error) {
-    console.error('Erro ao carregar estatisticas:', error);
-  }
-}
-
-function atualizarDropdownCategorias(categorias) {
-  const valorSelecionado = filtroCategoria.value;
-  filtroCategoria.innerHTML = '<option value="Todas">Todas</option>';
-  categorias.forEach(cat => {
-    if (!cat) return;
-    const option = document.createElement('option');
-    option.value = cat;
-    option.textContent = cat;
-    if (cat === valorSelecionado) option.selected = true;
-    filtroCategoria.appendChild(option);
-  });
-}
-
 async function carregarProdutos() {
-  loadingState.classList.remove('hidden');
-  emptyState.classList.add('hidden');
-  tabelaProdutosCorpo.innerHTML = '';
-
   try {
-    const busca = inputBusca.value.trim();
-    const categoria = filtroCategoria.value;
-    const params = new URLSearchParams();
-    if (busca) params.append('busca', busca);
-    if (categoria && categoria !== 'Todas') params.append('categoria', categoria);
-
-    const res = await fetch(`${API_URL}/produtos?${params.toString()}`);
-    produtosState = await res.json();
-    renderizarProdutos(produtosState);
-  } catch (error) {
-    mostrarToast('Falha ao carregar produtos', 'erro');
-  } finally {
-    loadingState.classList.add('hidden');
+    const res = await fetch(API);
+    produtos = await res.json();
+    renderizarTabela();
+  } catch (err) {
+    listaProdutos.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-red-500">Erro ao carregar dados</td></tr>`;
   }
 }
 
-function renderizarProdutos(produtos) {
-  tabelaProdutosCorpo.innerHTML = '';
-
+function renderizarTabela() {
   if (!produtos || produtos.length === 0) {
-    emptyState.classList.remove('hidden');
+    listaProdutos.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-gray-500">Nenhum produto cadastrado</td></tr>`;
     return;
   }
 
-  emptyState.classList.add('hidden');
-
-  produtos.forEach(produto => {
-    const tr = document.createElement('tr');
-    tr.className = 'hover:bg-slate-50 border-b border-slate-100 last:border-0';
-
-    tr.innerHTML = `
-      <td class="py-3 px-6">
-        <div class="font-semibold text-slate-900">${escaparHTML(produto.nome)}</div>
-        <div class="text-xs text-slate-500">${escaparHTML(produto.descricao || '')}</div>
+  listaProdutos.innerHTML = produtos.map(p => `
+    <tr class="hover:bg-gray-50">
+      <td class="py-3 px-4">
+        <div class="font-medium text-gray-900">${p.nome}</div>
+        <div class="text-xs text-gray-500">${p.descricao || ''}</div>
       </td>
-      <td class="py-3 px-6 text-slate-700">
-        ${escaparHTML(produto.categoria)}
+      <td class="py-3 px-4 text-gray-600">${p.categoria}</td>
+      <td class="py-3 px-4 font-medium text-gray-900">R$ ${Number(p.preco).toFixed(2)}</td>
+      <td class="py-3 px-4 text-gray-600">${p.estoque}</td>
+      <td class="py-3 px-4 text-right space-x-2">
+        <button onclick="editar('${p._id}')" class="text-blue-600 hover:text-blue-800 text-xs font-semibold">Editar</button>
+        <button onclick="remover('${p._id}')" class="text-red-600 hover:text-red-800 text-xs font-semibold">Excluir</button>
       </td>
-      <td class="py-3 px-6 font-semibold text-slate-900">
-        ${formatarMoeda(produto.preco)}
-      </td>
-      <td class="py-3 px-6 text-slate-700">
-        ${produto.estoque}
-      </td>
-      <td class="py-3 px-6 text-right">
-        <div class="inline-flex items-center gap-1">
-          <button onclick="editarProduto('${produto._id}')" class="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded" title="Editar">
-            <i data-lucide="edit-3" class="w-4 h-4"></i>
-          </button>
-          <button onclick="abrirModalExcluir('${produto._id}', '${escaparHTML(produto.nome).replace(/'/g, "\\'")}')" class="p-1.5 text-red-600 hover:bg-red-50 rounded" title="Excluir">
-            <i data-lucide="trash-2" class="w-4 h-4"></i>
-          </button>
-        </div>
-      </td>
-    `;
-
-    tabelaProdutosCorpo.appendChild(tr);
-  });
-
-  inicializarIcones();
+    </tr>
+  `).join('');
 }
 
-function abrirModalCriacao() {
+function abrirModalNovo() {
   formProduto.reset();
-  produtoIdInput.value = '';
+  prodId.value = '';
   modalTitulo.textContent = 'Novo Produto';
-  btnSalvarTexto.textContent = 'Cadastrar';
-  modalProduto.classList.remove('hidden');
-  modalProduto.classList.add('flex');
-  inputNome.focus();
+  modalForm.classList.remove('hidden');
+  modalForm.classList.add('flex');
 }
 
-window.editarProduto = function(id) {
-  const produto = produtosState.find(p => p._id === id);
-  if (!produto) return;
+function fecharModal() {
+  modalForm.classList.add('hidden');
+  modalForm.classList.remove('flex');
+}
 
-  produtoIdInput.value = produto._id;
-  inputNome.value = produto.nome;
-  inputCategoria.value = produto.categoria;
-  inputPreco.value = produto.preco;
-  inputEstoque.value = produto.estoque;
-  inputDescricao.value = produto.descricao || '';
+window.editar = function(id) {
+  const p = produtos.find(item => item._id === id);
+  if (!p) return;
+
+  prodId.value = p._id;
+  prodNome.value = p.nome;
+  prodCategoria.value = p.categoria;
+  prodPreco.value = p.preco;
+  prodEstoque.value = p.estoque;
+  prodDescricao.value = p.descricao || '';
 
   modalTitulo.textContent = 'Editar Produto';
-  btnSalvarTexto.textContent = 'Salvar';
-  modalProduto.classList.remove('hidden');
-  modalProduto.classList.add('flex');
-  inputNome.focus();
+  modalForm.classList.remove('hidden');
+  modalForm.classList.add('flex');
 };
-
-function fecharModalProduto() {
-  modalProduto.classList.add('hidden');
-  modalProduto.classList.remove('flex');
-}
 
 async function salvarProduto(e) {
   e.preventDefault();
 
-  const id = produtoIdInput.value;
-  const payload = {
-    nome: inputNome.value.trim(),
-    categoria: inputCategoria.value.trim(),
-    preco: parseFloat(inputPreco.value),
-    estoque: parseInt(inputEstoque.value, 10),
-    descricao: inputDescricao.value.trim()
+  const id = prodId.value;
+  const dados = {
+    nome: prodNome.value.trim(),
+    categoria: prodCategoria.value.trim(),
+    preco: parseFloat(prodPreco.value),
+    estoque: parseInt(prodEstoque.value, 10),
+    descricao: prodDescricao.value.trim()
   };
 
-  btnSalvarProduto.disabled = true;
-
   try {
-    const url = id ? `${API_URL}/produtos/${id}` : `${API_URL}/produtos`;
+    const url = id ? `${API}/${id}` : API;
     const method = id ? 'PUT' : 'POST';
 
     const res = await fetch(url, {
       method,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(dados)
     });
 
     if (!res.ok) throw new Error('Erro ao salvar');
 
-    fecharModalProduto();
-    mostrarToast(id ? 'Produto atualizado' : 'Produto cadastrado', 'sucesso');
+    fecharModal();
     carregarProdutos();
-    carregarEstatisticas();
-  } catch (error) {
-    mostrarToast('Erro ao salvar produto', 'erro');
-  } finally {
-    btnSalvarProduto.disabled = false;
+  } catch (err) {
+    alert('Erro ao salvar produto');
   }
 }
 
-window.abrirModalExcluir = function(id, nome) {
-  produtoParaExcluir = id;
-  nomeProdutoExcluir.textContent = nome;
-  modalExcluir.classList.remove('hidden');
-  modalExcluir.classList.add('flex');
-};
+window.remover = async function(id) {
+  if (!confirm('Deseja realmente excluir este produto?')) return;
 
-function fecharModalExcluir() {
-  produtoParaExcluir = null;
-  modalExcluir.classList.add('hidden');
-  modalExcluir.classList.remove('flex');
-}
-
-async function confirmarExclusao() {
-  if (!produtoParaExcluir) return;
-
-  btnConfirmarExclusao.disabled = true;
   try {
-    const res = await fetch(`${API_URL}/produtos/${produtoParaExcluir}`, { method: 'DELETE' });
+    const res = await fetch(`${API}/${id}`, { method: 'DELETE' });
     if (!res.ok) throw new Error('Erro ao excluir');
-
-    fecharModalExcluir();
-    mostrarToast('Produto excluido', 'sucesso');
     carregarProdutos();
-    carregarEstatisticas();
-  } catch (error) {
-    mostrarToast('Erro ao excluir produto', 'erro');
-  } finally {
-    btnConfirmarExclusao.disabled = false;
+  } catch (err) {
+    alert('Erro ao excluir produto');
   }
-}
-
-function mostrarToast(mensagem, tipo = 'info') {
-  const container = document.getElementById('toastContainer');
-  const toast = document.createElement('div');
-
-  const cores = {
-    sucesso: 'bg-emerald-600 text-white',
-    erro: 'bg-red-600 text-white',
-    info: 'bg-slate-800 text-white'
-  };
-
-  toast.className = `pointer-events-auto flex items-center px-4 py-2 rounded-lg text-sm transition-all toast-enter ${cores[tipo] || cores.info}`;
-  toast.textContent = mensagem;
-
-  container.appendChild(toast);
-
-  setTimeout(() => {
-    toast.classList.remove('toast-enter');
-    toast.classList.add('toast-leave');
-    setTimeout(() => toast.remove(), 300);
-  }, 2500);
-}
-
-function formatarMoeda(valor) {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL'
-  }).format(valor || 0);
-}
-
-function escaparHTML(str) {
-  if (!str) return '';
-  return str.replace(/[&<>'"]/g, 
-    tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
-  );
-}
+};
